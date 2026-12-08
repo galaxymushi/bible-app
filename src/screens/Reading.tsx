@@ -5,7 +5,14 @@ import { t, type Lang } from "../lib/i18n";
 import { AskPanel } from "../components/AskPanel";
 import { aiEnabled } from "../lib/ai";
 import { loadBook, type BibleLang } from "../lib/bible";
-import { prefetch, speak, speechSupported, stopSpeaking, TONES, toneById } from "../lib/tts";
+import {
+  prefetch,
+  speak,
+  speechSupported,
+  stopSpeaking,
+  TONES,
+  toneById,
+} from "../lib/tts";
 import { verseKey, dayKey, type HighlightColor, type Store } from "../lib/storage";
 
 type Props = {
@@ -41,6 +48,9 @@ export function Reading({
   const [askOpen, setAskOpen] = useState(false);
   const [studioError, setStudioError] = useState<string | null>(null);
   const autoPlayedRef = useRef(false);
+  const forceAdvanceRef = useRef(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrolledToEndRef = useRef(false);
 
   const verseRefs = useRef<Record<number, HTMLParagraphElement | null>>({});
   const settings = store.settings;
@@ -50,6 +60,7 @@ export function Reading({
     let alive = true;
     setVerses([]);
     setError(false);
+    scrolledToEndRef.current = false;
     loadBook(slug, settings.language as BibleLang)
       .then((book) => {
         if (!alive) return;
@@ -73,11 +84,12 @@ export function Reading({
     return () => {
       alive = false;
     };
+    // `update` is stable, so this only re-runs when the chapter changes.
   }, [slug, chapter, bookName, update, settings.language]);
 
   useEffect(() => stopSpeaking, []);
 
-  const speakVerse = useCallback(
+      const speakVerse = useCallback(
     (n: number) => {
       const text = verses[n - 1];
       if (!text) return;
@@ -99,17 +111,18 @@ export function Reading({
         },
         onEnd: () => {
           setPreparing(false);
-          if (!settings.autoAdvance) {
-            setPlaying(false);
-            return;
-          }
-          if (n < verses.length) speakVerse(n + 1);
-          else {
+          if (n >= verses.length) {
             setPlaying(false);
             if (store.settings.focusMode) {
               update((s) => ({ ...s, focusCompleted: dayKey() }));
             }
+            return;
           }
+          if (!settings.autoAdvance && !forceAdvanceRef.current) {
+            setPlaying(false);
+            return;
+          }
+          speakVerse(n + 1);
         },
         onError: () => {
           setPreparing(false);
@@ -135,10 +148,13 @@ export function Reading({
     ],
   );
 
+  // Auto-play on unlock: force the user to listen to today's verse.
   useEffect(() => {
     if (!autoPlay || autoPlayedRef.current || verses.length === 0) return;
     autoPlayedRef.current = true;
+    forceAdvanceRef.current = true;
     speakVerse(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPlay, verses.length]);
 
   const togglePlay = () => {
@@ -160,11 +176,13 @@ export function Reading({
     }));
   };
 
+  // Changing tone while it reads replays this verse in the new voice.
   const lastTone = useRef(settings.voiceTone);
   useEffect(() => {
     if (lastTone.current === settings.voiceTone) return;
     lastTone.current = settings.voiceTone;
     if (playing) speakVerse(active);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.voiceTone]);
 
   useEffect(() => {
@@ -280,7 +298,23 @@ export function Reading({
         </div>
       </div>
 
-      <div className="scroll" style={{ paddingTop: 0 }}>
+      <div
+        ref={scrollRef}
+        className="scroll"
+        style={{ paddingTop: 0 }}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el || scrolledToEndRef.current) return;
+          const nearBottom =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          if (nearBottom) {
+            scrolledToEndRef.current = true;
+            if (settings.focusMode) {
+              update((s) => ({ ...s, focusCompleted: dayKey() }));
+            }
+          }
+        }}
+      >
         <p className="caption" style={{ marginTop: 0 }}>
           {bookName.toUpperCase()} · {settings.language === "sw" ? t(lang, "home.sruv") : t(lang, "home.kjv")}
         </p>
