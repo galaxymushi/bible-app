@@ -14,6 +14,9 @@ import {
   toneById,
 } from "../lib/tts";
 import { verseKey, dayKey, type HighlightColor, type Store } from "../lib/storage";
+import { useRecorder } from "../lib/voice";
+import { transcribeAudio } from "../lib/ai";
+import { aiEnabled } from "../lib/ai";
 
 type Props = {
   slug: string;
@@ -49,6 +52,8 @@ export function Reading({
   const [studioError, setStudioError] = useState<string | null>(null);
   const autoPlayedRef = useRef(false);
   const forceAdvanceRef = useRef(false);
+  const rec = useRecorder();
+  const [voiceErr, setVoiceErr] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrolledToEndRef = useRef(false);
 
@@ -164,6 +169,55 @@ export function Reading({
       setPreparing(false);
     } else {
       speakVerse(active);
+    }
+  };
+
+  const runVoiceCommand = (spoken: string) => {
+    const cmd = spoken.toLowerCase().trim();
+    if (/soma|read|start|anza|play/.test(cmd)) {
+      if (!playing) speakVerse(active);
+      return;
+    }
+    if (/simamisha|stop|pause|sitisha/.test(cmd)) {
+      stopSpeaking();
+      setPlaying(false);
+      setPreparing(false);
+      return;
+    }
+    if (/fuat|next|inayofuata|forward/.test(cmd)) {
+      speakVerse(Math.min(verses.length, active + 1));
+      return;
+    }
+    if (/pita|prev|previous|iliyopita|back/.test(cmd)) {
+      speakVerse(Math.max(1, active - 1));
+      return;
+    }
+    if (/rudia|repeat|again/.test(cmd)) {
+      speakVerse(active);
+      return;
+    }
+    if (/nimesoma|finished|done|maliza|complete/.test(cmd)) {
+      update((s) => ({ ...s, focusCompleted: dayKey() }));
+      return;
+    }
+    // Unknown: treat as a question → open Ask? Just ignore with error.
+    setVoiceErr(`Not recognized: "${spoken}"`);
+  };
+
+  const toggleMicVoice = async () => {
+    setVoiceErr(null);
+    if (rec.recording) {
+      const blob = await rec.stop();
+      if (!blob) return;
+      try {
+        const spoken = await transcribeAudio(blob);
+        runVoiceCommand(spoken);
+      } catch (e) {
+        setVoiceErr(e instanceof Error ? e.message : "Transcription failed.");
+      }
+    } else {
+      const ok = await rec.start();
+      if (!ok) setVoiceErr(rec.error);
     }
   };
 
@@ -412,6 +466,22 @@ export function Reading({
             <Icon name="next" size={22} />
           </button>
         </div>
+        {aiEnabled && (
+          <button
+            className="btn ghost"
+            style={{ marginTop: 8, height: 34, fontSize: 12 }}
+            onClick={toggleMicVoice}
+            aria-label="Voice command"
+          >
+            <Icon name="speaker" size={14} />
+            {rec.recording ? "Listening… tap to stop" : "Voice command"}
+          </button>
+        )}
+        {voiceErr && (
+          <p className="small" style={{ fontSize: 11, textAlign: "center", margin: "4px 0 0", color: "#e08b7a" }}>
+            {voiceErr}
+          </p>
+        )}
         <div className="track">
           <span style={{ width: `${progress}%` }} />
         </div>

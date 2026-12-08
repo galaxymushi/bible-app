@@ -3,6 +3,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Icon } from "../components/Icons";
 import { uid, type Store } from "../lib/storage";
 import { t, type Lang } from "../lib/i18n";
+import { useRecorder } from "../lib/voice";
+import { transcribeAudio } from "../lib/ai";
+import { aiEnabled } from "../lib/ai";
 
 type Props = {
   store: Store;
@@ -103,7 +106,28 @@ const relative = (at: number, lang: Lang) => {
 export function Prayer({ store, update, onClose }: Props) {
   const lang = (store.settings.language ?? "en") as Lang;
   const [text, setText] = useState("");
+  const [listening, setListening] = useState(false);
+  const [voiceErr, setVoiceErr] = useState<string | null>(null);
+  const rec = useRecorder();
   const prompt = promptForToday(lang);
+
+  const toggleMic = async () => {
+    setVoiceErr(null);
+    if (rec.recording) {
+      const blob = await rec.stop();
+      setListening(false);
+      if (!blob) return;
+      try {
+        const spoken = await transcribeAudio(blob);
+        setText((prev) => (prev ? prev + " " + spoken : spoken));
+      } catch (e) {
+        setVoiceErr(e instanceof Error ? e.message : "Transcription failed.");
+      }
+    } else {
+      const ok = await rec.start();
+      if (ok) setListening(true);
+    }
+  };
   const prayers = [...store.prayers].sort((a, b) => b.at - a.at);
   const save = () => {
     const value = text.trim();
@@ -149,6 +173,22 @@ export function Prayer({ store, update, onClose }: Props) {
         </div>
 
         <p className="caption section-label">{t(lang, "prayer.yourPrayer")}</p>
+        {aiEnabled && (
+          <button
+            className="btn ghost"
+            style={{ marginBottom: 8, height: 36, fontSize: 13 }}
+            onClick={toggleMic}
+            aria-label="Speak prayer"
+          >
+            <Icon name="speaker" size={16} />
+            {rec.recording ? "Listening… tap to stop" : "Speak your prayer"}
+          </button>
+        )}
+        {voiceErr && (
+          <p className="small" style={{ color: "#e08b7a", margin: "0 0 8px" }}>
+            {voiceErr}
+          </p>
+        )}
         <textarea
           className="textarea"
           value={text}
