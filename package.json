@@ -1,11 +1,31 @@
 {
   "name": "bible-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 127.0.0.1 --port 5199",
     "build": "vite build",
-    "bible:sw": "node scripts/build-bible-sw.mjs"
+    "preview": "vite preview --host 127.0.0.1 --port 5199",
+    "bible": "node scripts/build-bible.mjs",
+    "bible:sw": "node scripts/build-bible-sw.mjs",
+    "fonts": "node scripts/local-fonts.mjs",
+    "android:sync": "vite build && cap sync android",
+    "android:apk": "vite build && cap sync android && cd android && gradlew assembleDebug",
+    "android:release": "vite build && cap sync android && cd android && gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "5.1.0",
+    "@capacitor/android": "6",
+    "@capacitor/core": "6",
+    "@capacitor/local-notifications": "6",
+    "framer-motion": "^11.11.17",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6",
+    "@vitejs/plugin-react": "^4.3.3",
+    "vite": "^5.4.10"
   }
 }
