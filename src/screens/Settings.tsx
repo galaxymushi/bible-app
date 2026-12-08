@@ -1,0 +1,1 @@
+// Settings screen — notification permission feedback added
