@@ -11,6 +11,7 @@ import { Welcome } from "./screens/Welcome";
 import { loadIndex, todayPlan, type BibleIndex, type BibleLang } from "./lib/bible";
 import { useStore, dayKey } from "./lib/storage";
 import { consumeUnlockTrigger, focusLockSupported } from "./lib/focusLock";
+import { checkForUpdate, type UpdateInfo } from "./lib/updates";
 
 type Overlay =
   | { kind: "reading"; slug: string; bookName: string; chapter: number }
@@ -30,6 +31,7 @@ export default function App() {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [unlockMode, setUnlockMode] = useState(false);
   const [index, setIndex] = useState<BibleIndex | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
 
   const focusLocked =
     store.settings.focusMode && store.focusCompleted !== dayKey();
@@ -40,6 +42,16 @@ export default function App() {
       .then(setIndex)
       .catch(() => setIndex(null));
   }, [store.settings.language]);
+
+  useEffect(() => {
+    let alive = true;
+    checkForUpdate().then((info) => {
+      if (alive) setUpdateInfo(info);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (focusLocked && !overlay) {
@@ -94,6 +106,29 @@ export default function App() {
   return (
     <div className="app">
       <StatusBar />
+
+      {updateInfo?.available && (
+        <a
+          href={updateInfo.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            display: "block",
+            margin: "4px 16px 0",
+            padding: "8px 12px",
+            borderRadius: 8,
+            background: "rgba(240,192,74,0.16)",
+            border: "1px solid rgba(240,192,74,0.4)",
+            color: "var(--primary)",
+            fontSize: 12,
+            fontWeight: 600,
+            textAlign: "center",
+            textDecoration: "none",
+          }}
+        >
+          New version {updateInfo.latest} available — tap to download
+        </a>
+      )}
 
       <div
         style={{

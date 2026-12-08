@@ -10,6 +10,7 @@ import {
   useVoices,
 } from "../lib/tts";
 import { defaultStore, type Store } from "../lib/storage";
+import { checkForUpdate, APP_VERSION } from "../lib/updates";
 import { t, type Lang } from "../lib/i18n";
 import {
   scheduleDailyReminder,
@@ -34,6 +35,7 @@ export function Settings({ store, update }: Props) {
   const { settings } = store;
   const voices = useVoices(settings.language);
   const [previewing, setPreviewing] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   useEffect(() => stopSpeaking, []);
 
@@ -371,6 +373,30 @@ export function Settings({ store, update }: Props) {
             <span>{t(lang, "settings.prayersKept")}</span>
             <span className="value">{store.prayers.length}</span>
           </div>
+          <div className="row">
+            <span>App version</span>
+            <span className="value">{APP_VERSION}</span>
+          </div>
+          <button
+            className="row"
+            style={{ color: "var(--primary)" }}
+            disabled={checkingUpdate}
+            onClick={async () => {
+              setCheckingUpdate(true);
+              const info = await checkForUpdate();
+              setCheckingUpdate(false);
+              if (info.available) {
+                if (window.confirm(`New version ${info.latest} available. Open download page?`)) {
+                  window.open(info.url, "_blank");
+                }
+              } else {
+                alert(`You are up to date (v${APP_VERSION}).`);
+              }
+            }}
+          >
+            <span>{checkingUpdate ? "Checking…" : "Check for updates"}</span>
+            <Icon name="chevronRight" size={17} />
+          </button>
         </div>
 
         <p className="small" style={{ fontSize: 12, marginTop: 18 }}>
